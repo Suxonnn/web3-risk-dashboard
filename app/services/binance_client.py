@@ -38,6 +38,23 @@ def calc_spread(bids, asks):
     spread_bps = spread / mid * 10_000
     return best_bid, best_ask, spread, spread_bps
 
+def get_klines(symbol: str, interval: str = "1h", limit: int = 500) -> pd.DataFrame:
+    """Data candlestick historis sebagai DataFrame."""
+    r = requests.get(
+        f"{BASE_URL}/api/v3/klines",
+        params={"symbol": symbol, "interval": interval, "limit": limit},
+        timeout=10,
+    )
+    r.raise_for_status()
+    cols = ["open_time", "open", "high", "low", "close", "volume",
+            "close_time", "quote_volume", "trades",
+            "taker_buy_base", "taker_buy_quote", "ignore"]
+    df = pd.DataFrame(r.json(), columns=cols)
+    for c in ["open", "high", "low", "close", "volume", "quote_volume"]:
+        df[c] = df[c].astype(float)
+    df["open_time"] = pd.to_datetime(df["open_time"], unit="ms")
+    df["close_time"] = pd.to_datetime(df["close_time"], unit="ms")
+    return df.drop(columns=["ignore"])
 
 if __name__ == "__main__":
     for symbol in ["BTCUSDT", "ETHUSDT", "BNBUSDT"]:
