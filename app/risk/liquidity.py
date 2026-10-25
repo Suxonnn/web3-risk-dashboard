@@ -37,6 +37,15 @@ def estimate_slippage_bps(asks, mid, notional_usd):
     avg_price = cost / qty_bought
     return (avg_price - mid) / mid * 10_000
 
+def liquidity_snapshot(symbol, limit=1000, notional_usd=100_000):
+    """Depth ±0,1% (USD) dan slippage (bps) untuk satu simbol. Nilai None = data tidak cukup."""
+    bids, asks = get_order_book(symbol, limit=limit)
+    mid = (float(bids[0][0]) + float(asks[0][0])) / 2
+    b = depth_within_pct(bids, mid, 0.1, "bid")
+    a = depth_within_pct(asks, mid, 0.1, "ask")
+    depth = b + a if (b is not None and a is not None) else None
+    slip = estimate_slippage_bps(asks, mid, notional_usd)
+    return {"depth_01pct_usd": depth, "slippage_bps": slip}
 
 if __name__ == "__main__":
     for symbol in ["BTCUSDT", "ETHUSDT", "BNBUSDT"]:
