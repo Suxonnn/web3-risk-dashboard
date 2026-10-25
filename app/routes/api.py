@@ -5,7 +5,7 @@ from app.services.binance_client import get_price
 
 api_bp = Blueprint("api", __name__)
 
-SYMBOLS = ["BTCUSDT", "ETHUSDT", "BNBUSDT"]
+from app.config import SYMBOLS
 
 
 @api_bp.get("/health")
