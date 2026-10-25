@@ -3,6 +3,7 @@ import pandas as pd
 
 from app.risk.market import market_risk_table
 from app.risk.liquidity import liquidity_snapshot_median
+from app.services.history import recent_liquidity_median
 
 
 # (nilai_aman, nilai_berisiko) -> skor 0 dan 100. Asumsi awal, silakan sesuaikan.
@@ -36,7 +37,7 @@ def risk_score_table(symbols) -> pd.DataFrame:
     market = market_risk_table(symbols)
     rows = {}
     for s in symbols:
-        liq = liquidity_snapshot_median(s)
+        liq = recent_liquidity_median(s) or liquidity_snapshot_median(s)
         m = market.loc[s]
         depth = liq["depth_01pct_usd"]
         log_depth = np.log10(depth) if depth and depth > 0 else None
