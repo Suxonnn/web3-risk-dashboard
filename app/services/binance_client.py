@@ -1,7 +1,7 @@
 import os
 import requests
+import pandas as pd
 from dotenv import load_dotenv
-
 load_dotenv()
 BASE_URL = os.getenv("BINANCE_BASE_URL", "https://api.binance.com")
 
