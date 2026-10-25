@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 
 from app.risk.market import market_risk_table
-from app.risk.liquidity import liquidity_snapshot
+from app.risk.liquidity import liquidity_snapshot_median
+
 
 # (nilai_aman, nilai_berisiko) -> skor 0 dan 100. Asumsi awal, silakan sesuaikan.
 THRESHOLDS = {
@@ -35,7 +36,7 @@ def risk_score_table(symbols) -> pd.DataFrame:
     market = market_risk_table(symbols)
     rows = {}
     for s in symbols:
-        liq = liquidity_snapshot(s)
+        liq = liquidity_snapshot_median(s)
         m = market.loc[s]
         depth = liq["depth_01pct_usd"]
         log_depth = np.log10(depth) if depth and depth > 0 else None

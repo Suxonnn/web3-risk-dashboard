@@ -1,5 +1,6 @@
 from app.services.binance_client import get_order_book
-
+import time
+import numpy as np  
 
 def depth_within_pct(levels, mid, pct, side):
     """Total nilai (USD) order dalam rentang pct% dari harga tengah.
@@ -46,6 +47,24 @@ def liquidity_snapshot(symbol, limit=1000, notional_usd=100_000):
     depth = b + a if (b is not None and a is not None) else None
     slip = estimate_slippage_bps(asks, mid, notional_usd)
     return {"depth_01pct_usd": depth, "slippage_bps": slip}
+
+def liquidity_snapshot_median(symbol, samples=5, pause=1.0):
+    """Median dari beberapa snapshot supaya tidak terpengaruh lonjakan sesaat."""
+    depths, slips = [], []
+    for i in range(samples):
+        snap = liquidity_snapshot(symbol)
+        depths.append(snap["depth_01pct_usd"])
+        slips.append(snap["slippage_bps"])
+        if i < samples - 1:
+            time.sleep(pause)
+
+    def med(values):
+        arr = np.array([np.nan if v is None else v for v in values], dtype=float)
+        if np.all(np.isnan(arr)):
+            return None
+        return float(np.nanmedian(arr))
+
+    return {"depth_01pct_usd": med(depths), "slippage_bps": med(slips)}
 
 if __name__ == "__main__":
     for symbol in ["BTCUSDT", "ETHUSDT", "BNBUSDT"]:
