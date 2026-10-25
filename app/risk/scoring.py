@@ -37,7 +37,7 @@ def risk_score_table(symbols) -> pd.DataFrame:
     market = market_risk_table(symbols)
     rows = {}
     for s in symbols:
-        liq = recent_liquidity_median(s) or liquidity_snapshot_median(s)
+        liq = recent_liquidity_median(s, minutes=60) or liquidity_snapshot_median(s)
         m = market.loc[s]
         depth = liq["depth_01pct_usd"]
         log_depth = np.log10(depth) if depth and depth > 0 else None

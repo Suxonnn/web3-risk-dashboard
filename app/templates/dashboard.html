@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web3 Risk Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#14171c;--muted:#6b7280;--line:#e3e6eb;--low:#16a34a;--mid:#d97706;--high:#dc2626;--accent:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--text:#e8eaee;--muted:#9099a6;--line:#262b34;--low:#22c55e;--mid:#f59e0b;--high:#ef4444;--accent:#60a5fa}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+h1{font-size:22px;margin:0}
+.muted,#status,small{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:24px}
+.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center}
+h3{margin:0;font-size:18px}
+.badge{padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid var(--line)}
+.badge.low{color:var(--low);border-color:var(--low)}
+.badge.mid{color:var(--mid);border-color:var(--mid)}
+.badge.high{color:var(--high);border-color:var(--high)}
+.price{font-size:26px;font-weight:700;margin:8px 0 2px}
+.bar{display:grid;grid-template-columns:96px 1fr 28px;gap:8px;align-items:center;font-size:13px;margin-top:6px}
+.bar div{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar b{text-align:right}
+.panel{margin-bottom:24px}
+.panel h2{font-size:16px;margin:0 0 12px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{background:none;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 12px;cursor:pointer}
+.tabs button.on{border-color:var(--accent);color:var(--accent)}
+.chart-box{position:relative;height:320px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Web3 Risk Dashboard</h1>
+    <span id="status">Memuat...</span>
+  </header>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <h2>Tren likuiditas <small id="count"></small></h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="chart-box"><canvas id="chart"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>Risiko pasar (data harian 1 tahun)</h2>
+    <div class="scroll"><table id="market"></table></div>
+  </section>
+</main>
+
+<script>
+const SYMBOLS = ["BTCUSDT", "ETHUSDT", "BNBUSDT"];
+const COMP = {vol:"Volatilitas", mdd:"Max drawdown", cvar:"CVaR", slippage:"Slippage", depth:"Depth"};
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let prices = {}, risk = {}, current = SYMBOLS[0], chart;
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + " " + r.status);
+  return r.json();
+}
+
+function renderCards() {
+  $("cards").innerHTML = SYMBOLS.map(s => {
+    const r = risk[s];
+    const lvl = r ? r.level : null;
+    const cls = lvl === "Rendah" ? "low" : lvl === "Sedang" ? "mid" : lvl ? "high" : "";
+    const bars = r
+      ? Object.entries(COMP).map(([k, label]) =>
+          `<div class="bar"><span>${label}</span><div><i style="width:${r[k]}%"></i></div><b>${r[k].toFixed(0)}</b></div>`).join("")
+      : '<p class="muted">Menghitung skor risiko...</p>';
+    const price = prices[s] != null ? "$" + prices[s].toLocaleString("en-US", {maximumFractionDigits: 2}) : "...";
+    return `<article class="card">
+      <div class="top"><h3>${s.replace("USDT", "")}<small>/USDT</small></h3><span class="badge ${cls}">${lvl ?? "..."}</span></div>
+      <div class="price">${price}</div>
+      <div class="muted">Skor risiko <b style="color:var(--text)">${r ? r.skor.toFixed(1) : "-"}</b> / 100</div>
+      ${bars}</article>`;
+  }).join("");
+}
+
+async function loadPrices() {
+  try {
+    prices = await getJSON("/api/prices");
+    renderCards();
+    $("status").textContent = "Diperbarui " + new Date().toLocaleTimeString();
+  } catch (e) { $("status").textContent = "Gagal memuat harga"; }
+}
+
+async function loadRisk() {
+  try { risk = await getJSON("/api/risk"); renderCards(); }
+  catch (e) { $("status").textContent = "Gagal memuat skor risiko"; }
+}
+
+async function loadMarket() {
+  try {
+    const d = await getJSON("/api/market-risk");
+    const f = v => v.toFixed(2) + "%";
+    $("market").innerHTML =
+      "<tr><th>Aset</th><th>Volatilitas tahunan</th><th>Max drawdown</th><th>VaR 95% (1 hari)</th><th>CVaR 95% (1 hari)</th></tr>" +
+      SYMBOLS.map(s => `<tr><td>${s}</td><td>${f(d[s].vol_annual_pct)}</td><td>${f(d[s].max_drawdown_pct)}</td><td>${f(d[s].var95_pct)}</td><td>${f(d[s].cvar95_pct)}</td></tr>`).join("");
+  } catch (e) { $("market").innerHTML = "<tr><td>Gagal memuat data</td></tr>"; }
+}
+
+async function loadHistory() {
+  try {
+    const d = await getJSON(`/api/history/${current}?minutes=120`);
+    const pts = [];
+    let prev = null;
+    for (const p of d.points) {
+      const t = new Date(p.ts).getTime();
+      if (prev !== null && t - prev > 150000) pts.push({gap: true, t: prev + 60000});
+      pts.push({...p, t});
+      prev = t;
+    }
+    const labels = pts.map(p => new Date(p.t).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}));
+    const depth = pts.map(p => (p.gap || p.depth_01pct_usd == null) ? null : p.depth_01pct_usd / 1e6);
+    const slip = pts.map(p => p.gap ? null : p.slippage_bps);
+    $("count").textContent = `${d.count} snapshot, 2 jam terakhir`;
+    if (!chart) {
+      Chart.defaults.color = css("--muted");
+      chart = new Chart($("chart"), {
+        type: "line",
+        data: {labels, datasets: [
+          {label: "Depth ±0,1% (juta USD)", data: depth, borderColor: css("--accent"), yAxisID: "y", pointRadius: 0, tension: 0.2},
+          {label: "Slippage $100k (bps)", data: slip, borderColor: css("--mid"), yAxisID: "y1", pointRadius: 0, tension: 0.2},
+        ]},
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+          scales: {
+            y: {title: {display: true, text: "Depth (juta USD)"}, grid: {color: css("--line")}},
+            y1: {position: "right", title: {display: true, text: "Slippage (bps)"}, grid: {drawOnChartArea: false}},
+            x: {grid: {color: css("--line")}},
+          },
+        },
+      });
+    } else {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = depth;
+      chart.data.datasets[1].data = slip;
+      chart.update();
+    }
+  } catch (e) { $("count").textContent = "Gagal memuat riwayat"; }
+}
+
+$("tabs").innerHTML = SYMBOLS.map(s => `<button data-s="${s}" class="${s === current ? "on" : ""}">${s}</button>`).join("");
+$("tabs").addEventListener("click", e => {
+  const s = e.target.dataset.s;
+  if (!s) return;
+  current = s;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.s === s));
+  loadHistory();
+});
+
+renderCards();
+loadPrices(); loadRisk(); loadMarket(); loadHistory();
+setInterval(loadPrices, 10000);
+setInterval(() => { loadRisk(); loadHistory(); }, 60000);
+setInterval(loadMarket, 600000);
+</script>
+</body>
+</html>
