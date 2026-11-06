@@ -118,7 +118,7 @@ footer{border-top:1px solid var(--line);padding:28px 0;font-size:14px;color:var(
 <body>
 
 <header>
-  <div class="wrap">s
+  <div class="wrap">
     <a class="brand" href="#top" aria-label="Crypto Risk, ke atas">
       <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 18l5-6 4 3 7-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
       Crypto Risk
@@ -294,7 +294,7 @@ footer{border-top:1px solid var(--line);padding:28px 0;font-size:14px;color:var(
     document.getElementById('m-vol').textContent=pct(m.vol);
     document.getElementById('m-mdd').textContent=pct(m.mdd);
     document.getElementById('m-cvar').textContent=pct(m.cvar,2);
-    document.getElementById('m-slip').textContent=m.slip==null?'n/a':nf(m.slip,2)+' bps';
+    document.getElementById('m-slip').textContent=m.slip==null?'n/a':(m.slip<0.01?'< 0,01':nf(m.slip,2))+' bps';
     document.getElementById('m-depth').textContent=m.depth==null?'n/a':'US$ '+nf(m.depth/1e6,1)+' juta';
     var rk=RISK[KEYS[k]]||{};
     document.getElementById('score').textContent=rk.skor!=null?'Skor risiko gabungan '+nf(rk.skor,1)+' dari 100, level '+rk.level+'.':'Menghitung skor risiko...';
