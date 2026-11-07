@@ -113,6 +113,20 @@ footer{border-top:1px solid var(--line);padding:28px 0;font-size:14px;color:var(
   section{padding:56px 0}
 }
 @media (prefers-reduced-motion:reduce){.slide,.hero{transition:none}.dots button.on i{animation:none;width:100%}}
+.pf-form{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-bottom:32px}
+.pf-form label{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.pf-form input{font:500 16px "IBM Plex Sans",sans-serif;padding:10px 12px;width:150px;background:var(--panel);color:var(--ink);border:1px solid var(--ink);border-radius:3px}
+.pf-form button{border:0;cursor:pointer;font:500 16px "IBM Plex Sans",sans-serif}
+.pf-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 32px;margin-bottom:24px}
+.pf-stats div{padding:16px 0;border-bottom:1px solid var(--line)}
+.pf-stats b{display:block;font:500 28px "IBM Plex Sans",sans-serif;font-variant-numeric:tabular-nums}
+.pf-stats span{display:block;font-size:14px;color:var(--muted)}
+.pf-scroll{overflow-x:auto}
+.pf-table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.pf-table th,.pf-table td{padding:12px 10px;text-align:right;border-bottom:1px solid var(--line)}
+.pf-table th:first-child,.pf-table td:first-child{text-align:left}
+.pf-table th{color:var(--muted);font-weight:500}
+.pf-msg{color:var(--muted);margin:0 0 24px}
 </style>
 </head>
 <body>
@@ -186,6 +200,21 @@ footer{border-top:1px solid var(--line);padding:28px 0;font-size:14px;color:var(
       <p class="note">Data pasar publik Binance. Batas skor risiko adalah asumsi awal dan bukan nasihat investasi.</p>
     </div>
   </section>
+
+  <section id="portofolio" style="padding-top:0">
+    <div class="wrap">
+      <h2>Risiko portofolio</h2>
+      <p class="sub">Masukkan jumlah koin yang kamu pegang. Risiko dihitung dari bobot saat ini dan kovarians return harian 1 tahun, jadi korelasi antar aset ikut diperhitungkan.</p>
+      <form id="pf-form" class="pf-form">
+        <label>BTC<input type="number" id="pf-BTC" min="0" step="any" value="0.05"></label>
+        <label>ETH<input type="number" id="pf-ETH" min="0" step="any" value="1"></label>
+        <label>BNB<input type="number" id="pf-BNB" min="0" step="any" value="5"></label>
+        <button class="btn" type="submit">Hitung risiko</button>
+      </form>
+      <div id="pf-out" aria-live="polite"></div>
+    </div>
+  </section>
+
 </main>
 
 <footer><div class="wrap">© Marx 2026. All rights reserved.</div></footer>
@@ -335,6 +364,28 @@ footer{border-top:1px solid var(--line);padding:28px 0;font-size:14px;color:var(
   function start(){clearInterval(timer);timer=setInterval(function(){show((cur+1)%3)},10000)}
   dots.forEach(function(d,n){d.addEventListener('click',function(){show(n);start()})});
   show(0);start();
+  /* ---------- portofolio (dari /api/portfolio) ---------- */
+  var pfOut=document.getElementById('pf-out'),pfBusy=false;
+  function p2(v,d){return nf(v*100,d)+'%'}
+  function pfStat(l,v,sub){return '<div><span>'+l+'</span><b>'+v+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>'}
+  document.getElementById('pf-form').addEventListener('submit',function(e){
+    e.preventDefault();if(pfBusy)return;
+    var q=[];ks.forEach(function(k){var sym=KEYS[k].replace('USDT',''),v=parseFloat(document.getElementById('pf-'+sym).value);if(v>0)q.push(sym+'='+v)});
+    if(!q.length){pfOut.innerHTML='<p class="pf-msg">Isi jumlah minimal satu koin.</p>';return}
+    pfBusy=true;pfOut.innerHTML='<p class="pf-msg">Menghitung...</p>';
+    api('/api/portfolio?'+q.join('&')).then(function(d){
+      var held=ks.filter(function(k){return d.assets[KEYS[k]]});
+      var rows=held.map(function(k){var a=d.assets[KEYS[k]],ls=a.liquidation_slippage_bps;
+        return '<tr><td>'+CFG[k].name+'</td><td>'+usd(a.value_usd)+'</td><td>'+p2(a.weight,1)+'</td><td>'+p2(a.risk_contribution,1)+'</td><td>'+(ls==null?'n/a':(ls<0.01?'< 0,01':nf(ls,2))+' bps')+'</td></tr>'}).join('');
+      var msg=d.diversification_ratio<1.15?'Rasio diversifikasi mendekati 1: aset-asetmu bergerak searah, jadi memegang beberapa aset hanya sedikit menurunkan risiko.':'Rasio diversifikasi di atas 1,15: kombinasi aset ini cukup menurunkan risiko dibanding rata-rata volatilitas masing-masing.';
+      pfOut.innerHTML='<div class="pf-stats">'+pfStat('Total nilai',usd(d.total_usd))+pfStat('Volatilitas tahunan',p2(d.volatility_annual,1))
+        +pfStat('VaR 95% (1 hari)',p2(d.var95_1d,2),'sekitar '+usd(d.var95_1d_usd))+pfStat('CVaR 95% (1 hari)',p2(d.cvar95_1d,2),'sekitar '+usd(d.cvar95_1d_usd))
+        +pfStat('Max drawdown',p2(d.max_drawdown,1))+pfStat('Jumlah efektif aset',nf(d.effective_n,2),'dari '+held.length+' aset')
+        +pfStat('Rasio diversifikasi',nf(d.diversification_ratio,2))+'</div><p class="pf-msg">'+msg+'</p>'
+        +'<div class="pf-scroll"><table class="pf-table"><tr><th>Aset</th><th>Nilai</th><th>Bobot</th><th>Kontribusi risiko</th><th>Slippage jual seluruh posisi</th></tr>'+rows+'</table></div>';
+    }).catch(function(err){pfOut.innerHTML='<p class="pf-msg">Gagal menghitung: '+err.message+'</p>'}).then(function(){pfBusy=false});
+  });
+
   set('btc');
   api('/api/risk').then(function(r){RISK=r;set(key)}).catch(function(){document.getElementById('score').textContent='Skor risiko belum tersedia.'});
   setInterval(function(){api('/api/prices').then(function(p){

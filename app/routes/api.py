@@ -1,3 +1,4 @@
+import math
 from datetime import timedelta
 
 import requests
@@ -9,9 +10,11 @@ from app.db import SessionLocal
 from app.models import LiquiditySnapshot, utcnow
 from app.risk.liquidity import liquidity_snapshot
 from app.risk.market import market_risk_table
+from app.risk.portfolio import portfolio_risk
 from app.risk.scoring import risk_score_table
 from app.services.binance_client import get_price
 from app.services.cache import cached
+from app.services.history import recent_liquidity_median
 
 api_bp = Blueprint("api", __name__)
 
@@ -40,7 +43,8 @@ def liquidity(symbol):
     if symbol not in SYMBOLS:
         return jsonify(error=f"Simbol tidak didukung: {symbol}", supported=SYMBOLS), 404
     try:
-        snap = cached(f"liq:{symbol}", 10, lambda: liquidity_snapshot(symbol))
+        snap = cached(f"liq:{symbol}", 10,
+                      lambda: recent_liquidity_median(symbol) or liquidity_snapshot(symbol))
     except requests.RequestException as e:
         return _binance_error(e)
     return jsonify(symbol=symbol, **snap)
@@ -96,3 +100,23 @@ def history(symbol):
         for r in rows
     ]
     return jsonify(symbol=symbol, minutes=minutes, count=len(points), points=points)
+
+
+@api_bp.get("/portfolio")
+def portfolio():
+    holdings = {}
+    for sym in SYMBOLS:
+        q = request.args.get(sym.replace("USDT", ""), 0, type=float)
+        if not math.isfinite(q) or q < 0:
+            return jsonify(error=f"Jumlah tidak valid untuk {sym}"), 400
+        if q > 0:
+            holdings[sym] = q
+    if not holdings:
+        return jsonify(error="Isi jumlah koin, contoh: /api/portfolio?BTC=0.05&ETH=1&BNB=5"), 400
+
+    key = "pf:" + ",".join(f"{s}={q}" for s, q in sorted(holdings.items()))
+    try:
+        data = cached(key, 60, lambda: portfolio_risk(holdings))
+    except requests.RequestException as e:
+        return _binance_error(e)
+    return jsonify(data)
